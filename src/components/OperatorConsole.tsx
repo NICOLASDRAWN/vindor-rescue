@@ -4,6 +4,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Bot,
   Check,
   CheckCircle2,
   Copy,
@@ -11,13 +12,28 @@ import {
   FileUp,
   Globe,
   Loader2,
+  Play,
   Plus,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
 import type { EvidenceRecord, RescueCase } from "@/lib/types";
 
-type ActionKey = "advance" | "import" | "evidence" | "osint" | "cert" | null;
+type ActionKey = "advance" | "import" | "evidence" | "osint" | "copilot" | "playbook" | "apply_verdict" | "cert" | null;
+
+const SAFE_PLAYBOOKS = [
+  { id: "check_defender", label: "Defender" },
+  { id: "check_onedrive_paths", label: "Rutas OneDrive KFM" },
+  { id: "check_disk_health", label: "Salud Disco C:" },
+  { id: "list_startup_apps", label: "Inicio HKCU/Run" },
+  { id: "check_vss_status", label: "Estado VSS" },
+] as const;
+
+const COPILOT_CHIPS = [
+  "Analiza la evidencia real de este caso y dime qué revisar primero.",
+  "Redacta un veredicto ejecutivo claro y tranquilizador para el cliente.",
+  "Dame los pasos seguros para recuperar carpetas si fue OneDrive KFM o VSS.",
+];
 
 export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }) {
   const [cases, setCases] = useState<RescueCase[]>(initialCases);
@@ -44,6 +60,15 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
   const [tsAuthKey, setTsAuthKey] = useState("");
   const [operatorPubKey, setOperatorPubKey] = useState("");
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  // Viernes AI Copilot inside /operador
+  const [copilotPrompt, setCopilotPrompt] = useState("");
+  const [copilotReply, setCopilotReply] = useState("");
+  const [copilotEngine, setCopilotEngine] = useState("");
+
+  // Safe allowlisted playbooks output
+  const [playbookOutput, setPlaybookOutput] = useState("");
+  const [lastPlaybook, setLastPlaybook] = useState("");
 
   const activeCase = cases.find((c) => c.id === selectedId) || cases[0];
   const isDemo = activeCase?.id === "VR-2026-DEMO";
@@ -162,6 +187,69 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
       setTimeout(() => setCopiedCmd(false), 2500);
     } catch {
       // Clipboard fallback ignored
+    }
+  }
+
+  async function askViernesCopilot(customPrompt?: string) {
+    const q = (customPrompt ?? copilotPrompt).trim();
+    if (!activeCase || busy || !q) return;
+    setBusy("copilot");
+    setErrBanner("");
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(activeCase.id)}/copilot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: q }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        reply?: string;
+        engine?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.reply) {
+        throw new Error(data.error || "Viernes no pudo responder.");
+      }
+      setCopilotReply(data.reply);
+      setCopilotEngine(data.engine || "ollama-local");
+      if (!customPrompt) setCopilotPrompt("");
+    } catch (err) {
+      setErrBanner(err instanceof Error ? err.message : "Error conectando con Viernes.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runSafePlaybook(playbookId: string, label: string) {
+    if (!activeCase || busy) return;
+    setBusy("playbook");
+    setErrBanner("");
+    setOkBanner("");
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(activeCase.id)}/playbook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playbookId }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        output?: string;
+        rescueCase?: RescueCase;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.rescueCase) {
+        throw new Error(data.error || "No se pudo ejecutar el playbook.");
+      }
+      const next = data.rescueCase;
+      setCases((prev) => prev.map((c) => (c.id === next.id ? next : c)));
+      setLastPlaybook(label);
+      setPlaybookOutput(data.output || "(sin salida)");
+      setOkBanner(`Playbook "${label}" verificado y guardado en el Libro de Evidencia.`);
+      setTimeout(() => setOkBanner(""), 3500);
+    } catch (err) {
+      setErrBanner(err instanceof Error ? err.message : "Error ejecutando playbook.");
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -309,6 +397,113 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
 
           {!isDemo && (
             <>
+              {/* VIERNES AI COPILOT + SAFE ALLOWLISTED PLAYBOOKS (CONTROLLED FROM OPERATOR PANEL) */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <div className="md:col-span-7 bg-[#0e0e12] text-[#f6f5f0] border border-[#0a0a0c] p-5 hard-shadow-accent space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-[#25252d] pb-2.5">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ccff00] font-bold flex items-center gap-1.5">
+                      <Bot className="w-4 h-4" />
+                      VIERNES COPILOTO IA (EN TU PANEL)
+                    </span>
+                    <span className="font-mono text-[10px] text-[#8e8e9c]">
+                      {copilotEngine === "ollama-local" ? "OLLAMA GPU $0" : "LISTO"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {COPILOT_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => askViernesCopilot(chip)}
+                        className="px-2.5 py-1 bg-[#16161c] border border-[#343440] text-[11px] text-[#d4d4d8] hover:border-[#ccff00] hover:text-[#ccff00] transition-colors cursor-pointer disabled:opacity-50 text-left"
+                      >
+                        {chip.slice(0, 44)}...
+                      </button>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      askViernesCopilot();
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={copilotPrompt}
+                      onChange={(e) => setCopilotPrompt(e.target.value)}
+                      placeholder="Pregúntale a Viernes sobre este caso..."
+                      className="flex-1 bg-[#16161c] border border-[#343440] text-white px-3 py-2 text-xs focus:outline-none focus:border-[#ff5500]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy !== null || !copilotPrompt.trim()}
+                      className="px-3.5 py-2 bg-[#ff5500] text-white font-mono text-xs font-bold uppercase hover:bg-[#e04b00] disabled:opacity-50 cursor-pointer"
+                    >
+                      {busy === "copilot" ? "..." : "CONSULTAR"}
+                    </button>
+                  </form>
+
+                  {copilotReply && (
+                    <div className="bg-[#16161c] border border-[#2d2d38] p-3.5 space-y-3">
+                      <p className="text-xs text-[#f4f4f0] leading-relaxed whitespace-pre-wrap">
+                        {copilotReply}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          patchCase(
+                            "apply_verdict",
+                            { aiSummary: copilotReply },
+                            "Resumen de Viernes guardado como veredicto visible en el Portal del Cliente.",
+                          )
+                        }
+                        className="px-3 py-1.5 bg-[#ccff00] text-[#0a0a0c] font-mono text-[10px] font-bold uppercase hover:bg-[#ff5500] hover:text-white transition-colors cursor-pointer"
+                      >
+                        APLICAR COMO VEREDICTO DEL CLIENTE
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="md:col-span-5 bg-white border border-[#0a0a0c] p-5 space-y-3">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ff5500] font-bold flex items-center gap-1.5">
+                    <Play className="w-3.5 h-3.5" />
+                    PLAYBOOKS SEGUROS (LISTA BLANCA)
+                  </div>
+                  <p className="text-xs text-[#52525b] leading-relaxed">
+                    Ejecuta diagnósticos defensivos pre-aprobados de solo lectura y guarda la evidencia directo en este caso.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SAFE_PLAYBOOKS.map((pb) => (
+                      <button
+                        key={pb.id}
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => runSafePlaybook(pb.id, pb.label)}
+                        className="px-2.5 py-1.5 bg-[#f6f5f0] border border-[#0a0a0c] font-mono text-[11px] font-bold hover:bg-[#0a0a0c] hover:text-[#ccff00] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        ▶ {pb.label}
+                      </button>
+                    ))}
+                  </div>
+                  {playbookOutput && (
+                    <div className="space-y-1">
+                      <div className="font-mono text-[10px] uppercase text-[#52525b]">
+                        SALIDA: {lastPlaybook}
+                      </div>
+                      <pre className="bg-[#0e0e12] text-[#e4e4e7] p-2.5 font-mono text-[10px] max-h-36 overflow-auto whitespace-pre-wrap">
+                        {playbookOutput}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Auto-Import Read-Only .ps1 Report */}
               <form
                 onSubmit={handleImportSubmit}
