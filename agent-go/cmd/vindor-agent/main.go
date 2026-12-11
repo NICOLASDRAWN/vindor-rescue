@@ -31,15 +31,31 @@ func main() {
 	flag.Parse()
 
 	logger := log.New(os.Stdout, "", log.Ltime)
+	reader := bufio.NewReader(os.Stdin)
 
-	printConsentBanner(*caseID, *triageOnly, *ttlMin)
+	// Si el usuario dio doble clic directo al .exe sin argumentos, pedir código de caso interactivamente
+	launchedInteractive := len(os.Args) == 1
+	if launchedInteractive {
+		fmt.Print("Ingresa tu código de caso Vindor Rescue (Enter para VR-2026-LOCAL): ")
+		if inCase, _ := reader.ReadString('\n'); strings.TrimSpace(inCase) != "" {
+			*caseID = strings.TrimSpace(strings.ToUpper(inCase))
+		}
+		if strings.TrimSpace(*portalURL) == "" {
+			*portalURL = "http://localhost:3010"
+		}
+	}
+
+	printConsentBanner(*caseID, *triageOnly || (strings.TrimSpace(*authKey) == ""), *ttlMin)
 
 	// Mandatory explicit owner consent before executing diagnostics or opening any tunnel
 	fmt.Print("\nPara confirmar que eres propietario/autorizado de este equipo, escribe AUTORIZO y presiona Enter: ")
-	reader := bufio.NewReader(os.Stdin)
 	line, _ := reader.ReadString('\n')
 	if strings.TrimSpace(strings.ToUpper(line)) != "AUTORIZO" {
 		fmt.Println("\n[CANCELADO] No se ejecutó ninguna acción ni se abrió conexión.")
+		if launchedInteractive {
+			fmt.Print("\nPresiona Enter para cerrar...")
+			_, _ = reader.ReadString('\n')
+		}
 		os.Exit(0)
 	}
 
@@ -117,6 +133,10 @@ func main() {
 		fmt.Printf("  Sello SHA-256:       %s\n", cert.ZeroTraceHash)
 		fmt.Println("  Servicios instalados: 0 (ni MSI, ni OpenSSH, ni persistencia)")
 		fmt.Println("============================================================")
+	}
+	if launchedInteractive {
+		fmt.Print("\nListo. Presiona Enter para cerrar esta ventana...")
+		_, _ = reader.ReadString('\n')
 	}
 }
 
