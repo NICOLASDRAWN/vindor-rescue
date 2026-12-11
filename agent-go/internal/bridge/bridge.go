@@ -67,10 +67,10 @@ func RunLoop(ctx context.Context, cfg Config) {
 		uploadScreenFrame(client, base, cfg.CaseID, "", 62, cfg.OnLog)
 	}
 
-	// Dedicated continuous JPEG frame streamer (~3 FPS) when operator activates Live Video
+	// Dedicated continuous JPEG frame streamer (~6 FPS) when operator activates Live Video / Fullscreen
 	go func() {
-		streamClient := &http.Client{Timeout: 4 * time.Second}
-		ticker := time.NewTicker(320 * time.Millisecond)
+		streamClient := &http.Client{Timeout: 3 * time.Second}
+		ticker := time.NewTicker(160 * time.Millisecond)
 		defer ticker.Stop()
 		for {
 			select {
@@ -78,17 +78,17 @@ func RunLoop(ctx context.Context, cfg Config) {
 				return
 			case <-ticker.C:
 				if streaming.Load() && (cfg.IsScreenEnabled == nil || cfg.IsScreenEnabled()) {
-					uploadScreenFrame(streamClient, base, cfg.CaseID, "", 54, nil)
+					uploadScreenFrame(streamClient, base, cfg.CaseID, "", 52, nil)
 				}
 			}
 		}
 	}()
 
-	// Fast heartbeat + input poll loop (220ms when streaming/active, 1100ms when idle)
+	// Fast heartbeat + input poll loop (95ms when streaming/controlling, 1000ms when idle)
 	for {
-		delay := 1100 * time.Millisecond
+		delay := 1000 * time.Millisecond
 		if streaming.Load() {
-			delay = 220 * time.Millisecond
+			delay = 95 * time.Millisecond
 		}
 		select {
 		case <-ctx.Done():

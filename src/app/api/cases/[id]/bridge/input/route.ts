@@ -8,6 +8,8 @@ const ALLOWED_TYPES = new Set<InputEvent["type"]>([
   "click",
   "dblclick",
   "rclick",
+  "mousedown",
+  "mouseup",
   "move",
   "scroll",
   "text",

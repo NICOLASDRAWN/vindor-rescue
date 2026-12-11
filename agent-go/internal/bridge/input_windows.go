@@ -18,29 +18,42 @@ var (
 )
 
 const (
-	mouseEventLeftDown   = 0x0002
-	mouseEventLeftUp     = 0x0004
-	mouseEventRightDown  = 0x0008
-	mouseEventRightUp    = 0x0010
-	mouseEventWheel      = 0x0800
-	keyEventKeyUp        = 0x0002
-	keyEventUnicode      = 0x0004
-	inputKeyboard        = 1
-	vkBack               = 0x08
-	vkTab                = 0x09
-	vkReturn             = 0x0D
-	vkControl            = 0x11
-	vkMenu               = 0x12 // Alt
-	vkEscape             = 0x1B
-	vkLeft               = 0x25
-	vkUp                 = 0x26
-	vkRight              = 0x27
-	vkDown               = 0x28
-	vkLWin               = 0x5B
-	vkF4                 = 0x73
+	mouseEventLeftDown  = 0x0002
+	mouseEventLeftUp    = 0x0004
+	mouseEventRightDown = 0x0008
+	mouseEventRightUp   = 0x0010
+	mouseEventWheel     = 0x0800
+	keyEventKeyUp       = 0x0002
+	keyEventUnicode     = 0x0004
+	inputKeyboard       = 1
+
+	vkBack    = 0x08
+	vkTab     = 0x09
+	vkReturn  = 0x0D
+	vkShift   = 0x10
+	vkControl = 0x11
+	vkMenu    = 0x12 // Alt
+	vkEscape  = 0x1B
+	vkSpace   = 0x20
+	vkPrior   = 0x21 // PageUp
+	vkNext    = 0x22 // PageDown
+	vkEnd     = 0x23
+	vkHome    = 0x24
+	vkLeft    = 0x25
+	vkUp      = 0x26
+	vkRight   = 0x27
+	vkDown    = 0x28
+	vkDelete  = 0x2E
+	vkLWin    = 0x5B
+	vkF1      = 0x70
+	vkF2      = 0x71
+	vkF3      = 0x72
+	vkF4      = 0x73
+	vkF5      = 0x74
+	vkF11     = 0x7A
+	vkF12     = 0x7B
 )
 
-// On 64-bit Windows, Win32 INPUT struct is 40 bytes (4-byte Type + 4-byte pad + 32-byte union).
 type keybdInput struct {
 	WVk         uint16
 	WScan       uint16
@@ -53,7 +66,7 @@ type inputStruct struct {
 	Type uint32
 	_    uint32
 	Ki   keybdInput
-	_    [8]byte // pad union to match MOUSEINPUT/HARDWAREINPUT size on amd64
+	_    [8]byte
 }
 
 type InputEvent struct {
@@ -94,22 +107,30 @@ func ExecuteInputEvent(ev InputEvent) error {
 	switch ev.Type {
 	case "move":
 		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
+	case "mousedown":
+		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
+		time.Sleep(8 * time.Millisecond)
+		_, _, _ = procMouseEvent.Call(mouseEventLeftDown, 0, 0, 0, 0)
+	case "mouseup":
+		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
+		time.Sleep(8 * time.Millisecond)
+		_, _, _ = procMouseEvent.Call(mouseEventLeftUp, 0, 0, 0, 0)
 	case "click":
 		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftDown, 0, 0, 0, 0)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftUp, 0, 0, 0, 0)
 	case "dblclick":
 		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftDown, 0, 0, 0, 0)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftUp, 0, 0, 0, 0)
-		time.Sleep(45 * time.Millisecond)
+		time.Sleep(40 * time.Millisecond)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftDown, 0, 0, 0, 0)
 		_, _, _ = procMouseEvent.Call(mouseEventLeftUp, 0, 0, 0, 0)
 	case "rclick":
 		_, _, _ = procSetCursorPos.Call(uintptr(px), uintptr(py))
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 		_, _, _ = procMouseEvent.Call(mouseEventRightDown, 0, 0, 0, 0)
 		_, _, _ = procMouseEvent.Call(mouseEventRightUp, 0, 0, 0, 0)
 	case "scroll":
@@ -154,23 +175,27 @@ func sendUnicodeText(s string) {
 		}
 		pair := [2]inputStruct{inDown, inUp}
 		_, _, _ = procSendInput.Call(2, uintptr(unsafe.Pointer(&pair[0])), unsafe.Sizeof(inDown))
-		time.Sleep(4 * time.Millisecond)
+		time.Sleep(3 * time.Millisecond)
 	}
 }
 
 func tapVK(vk byte) {
 	_, _, _ = procKeybdEvent.Call(uintptr(vk), 0, 0, 0)
-	time.Sleep(12 * time.Millisecond)
+	time.Sleep(10 * time.Millisecond)
 	_, _, _ = procKeybdEvent.Call(uintptr(vk), 0, keyEventKeyUp, 0)
 }
 
-func chordVK(mod byte, vk byte) {
-	_, _, _ = procKeybdEvent.Call(uintptr(mod), 0, 0, 0)
-	time.Sleep(15 * time.Millisecond)
+func chordVK(mods []byte, vk byte) {
+	for _, m := range mods {
+		_, _, _ = procKeybdEvent.Call(uintptr(m), 0, 0, 0)
+		time.Sleep(10 * time.Millisecond)
+	}
 	_, _, _ = procKeybdEvent.Call(uintptr(vk), 0, 0, 0)
-	time.Sleep(15 * time.Millisecond)
+	time.Sleep(12 * time.Millisecond)
 	_, _, _ = procKeybdEvent.Call(uintptr(vk), 0, keyEventKeyUp, 0)
-	_, _, _ = procKeybdEvent.Call(uintptr(mod), 0, keyEventKeyUp, 0)
+	for i := len(mods) - 1; i >= 0; i-- {
+		_, _, _ = procKeybdEvent.Call(uintptr(mods[i]), 0, keyEventKeyUp, 0)
+	}
 }
 
 func sendSpecialKey(name string) {
@@ -179,31 +204,75 @@ func sendSpecialKey(name string) {
 		tapVK(vkReturn)
 	case "BACKSPACE":
 		tapVK(vkBack)
+	case "DELETE":
+		tapVK(vkDelete)
 	case "TAB":
 		tapVK(vkTab)
-	case "ESC":
+	case "ESC", "ESCAPE":
 		tapVK(vkEscape)
-	case "WIN":
+	case "SPACE":
+		tapVK(vkSpace)
+	case "HOME":
+		tapVK(vkHome)
+	case "END":
+		tapVK(vkEnd)
+	case "PGUP", "PAGEUP":
+		tapVK(vkPrior)
+	case "PGDN", "PAGEDOWN":
+		tapVK(vkNext)
+	case "WIN", "META":
 		tapVK(vkLWin)
-	case "UP":
+	case "UP", "ARROWUP":
 		tapVK(vkUp)
-	case "DOWN":
+	case "DOWN", "ARROWDOWN":
 		tapVK(vkDown)
-	case "LEFT":
+	case "LEFT", "ARROWLEFT":
 		tapVK(vkLeft)
-	case "RIGHT":
+	case "RIGHT", "ARROWRIGHT":
 		tapVK(vkRight)
+	case "F1":
+		tapVK(vkF1)
+	case "F2":
+		tapVK(vkF2)
+	case "F3":
+		tapVK(vkF3)
+	case "F4":
+		tapVK(vkF4)
+	case "F5":
+		tapVK(vkF5)
+	case "F11":
+		tapVK(vkF11)
+	case "F12":
+		tapVK(vkF12)
 	case "CTRL_C":
-		chordVK(vkControl, 'C')
+		chordVK([]byte{vkControl}, 'C')
 	case "CTRL_V":
-		chordVK(vkControl, 'V')
+		chordVK([]byte{vkControl}, 'V')
+	case "CTRL_X":
+		chordVK([]byte{vkControl}, 'X')
+	case "CTRL_Z":
+		chordVK([]byte{vkControl}, 'Z')
 	case "CTRL_A":
-		chordVK(vkControl, 'A')
+		chordVK([]byte{vkControl}, 'A')
+	case "CTRL_S":
+		chordVK([]byte{vkControl}, 'S')
+	case "CTRL_W":
+		chordVK([]byte{vkControl}, 'W')
+	case "CTRL_T":
+		chordVK([]byte{vkControl}, 'T')
+	case "CTRL_L":
+		chordVK([]byte{vkControl}, 'L')
+	case "CTRL_R":
+		chordVK([]byte{vkControl}, 'R')
+	case "CTRL_SHIFT_ESC":
+		chordVK([]byte{vkControl, vkShift}, vkEscape)
 	case "ALT_TAB":
-		chordVK(vkMenu, vkTab)
+		chordVK([]byte{vkMenu}, vkTab)
 	case "ALT_F4":
-		chordVK(vkMenu, vkF4)
+		chordVK([]byte{vkMenu}, vkF4)
 	case "WIN_R":
-		chordVK(vkLWin, 'R')
+		chordVK([]byte{vkLWin}, 'R')
+	case "WIN_E":
+		chordVK([]byte{vkLWin}, 'E')
 	}
 }

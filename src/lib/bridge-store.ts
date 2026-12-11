@@ -182,7 +182,7 @@ export interface BridgeJob {
 
 export interface InputEvent {
   id: string;
-  type: "click" | "dblclick" | "rclick" | "move" | "scroll" | "text" | "key";
+  type: "click" | "dblclick" | "rclick" | "mousedown" | "mouseup" | "move" | "scroll" | "text" | "key";
   x?: number; // normalized 0..1
   y?: number; // normalized 0..1
   delta?: number;
@@ -345,7 +345,7 @@ export function recordHeartbeat(
   }
 
   // Drain queued mouse/keyboard events for immediate execution
-  const inputs = session.controlEnabled ? session.inputs.splice(0, 20) : [];
+  const inputs = session.controlEnabled ? session.inputs.splice(0, 40) : [];
   if (!session.controlEnabled) {
     session.inputs = [];
   }
@@ -369,8 +369,8 @@ export function enqueueInput(caseId: string, ev: Omit<InputEvent, "id">): InputE
     ...ev,
   };
   session.inputs.push(full);
-  if (session.inputs.length > 30) {
-    session.inputs = session.inputs.slice(-30);
+  if (session.inputs.length > 60) {
+    session.inputs = session.inputs.slice(-60);
   }
   return full;
 }
