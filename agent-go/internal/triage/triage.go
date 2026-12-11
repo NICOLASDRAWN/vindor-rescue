@@ -58,7 +58,7 @@ func RunParallel(ctx context.Context, caseID string) Report {
 
 	if runtime.GOOS == "windows" {
 		runWorker("defender", func(c context.Context) string {
-			return runPS(c, "Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,QuickScanAge,FullScanAge | Out-String")
+			return runPS(c, "Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,QuickScanAge,FullScanAge | Format-List | Out-String")
 		}, func(s string) { rep.DefenderRaw = s })
 
 		runWorker("vss", func(c context.Context) string {

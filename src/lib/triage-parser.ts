@@ -14,15 +14,25 @@ export function parseReadOnlyTriageReport(rawText: string): ParsedTriageSummary 
   const hostMatch = text.match(/Equipo:\s*([^\s|]+)/i);
   const hostname = hostMatch?.[1]?.trim() || "Equipo Windows";
 
-  const avEnabled = /AntivirusEnabled\s*:\s*True/i.test(text);
-  const rtEnabled = /RealTimeProtectionEnabled\s*:\s*True/i.test(text);
+  const avListTrue = /AntivirusEnabled\s*:\s*True/i.test(text);
+  const rtListTrue = /RealTimeProtectionEnabled\s*:\s*True/i.test(text);
+  const avTableTrue =
+    /AntivirusEnabled\s+RealTimeProtectionEnabled[\s\S]{0,160}\bTrue\s+True\b/i.test(text);
   const avExplicitFalse =
     /AntivirusEnabled\s*:\s*False/i.test(text) ||
-    /RealTimeProtectionEnabled\s*:\s*False/i.test(text);
-  const defenderActive = avExplicitFalse ? false : avEnabled || rtEnabled ? true : null;
+    /RealTimeProtectionEnabled\s*:\s*False/i.test(text) ||
+    /AntivirusEnabled\s+RealTimeProtectionEnabled[\s\S]{0,160}\bFalse\b/i.test(text);
+  const defenderActive = avExplicitFalse
+    ? false
+    : avListTrue || rtListTrue || avTableTrue
+      ? true
+      : null;
 
   const vssMatches = text.match(/GLOBALROOT\\Device\\HarddiskVolumeShadowCopy\d+/gi) || [];
   const vssCount = new Set(vssMatches.map((m) => m.toLowerCase())).size;
+  const vssNeedsAdmin =
+    vssCount === 0 &&
+    /permisos|administrador|access is denied|acceso denegado|elevated/i.test(text);
 
   const taskLines = text
     .split(/\r?\n/)
@@ -53,7 +63,9 @@ export function parseReadOnlyTriageReport(rawText: string): ParsedTriageSummary 
       detail:
         vssCount > 0
           ? `Se detectaron ${vssCount} punto(s) Volume Shadow Copy disponibles para restauración íntegra de archivos.`
-          : "Sin instantáneas VSS visibles en el reporte; priorizar revisión de OneDrive/Drive, Papelera y respaldos locales.",
+          : vssNeedsAdmin
+            ? "La consulta de Shadow Copies requiere ejecutar el agente como Administrador (clic derecho → Ejecutar como administrador) para listar instantáneas VSS."
+            : "Sin instantáneas VSS visibles en el reporte; priorizar revisión de OneDrive/Drive, Papelera y respaldos locales.",
     },
     {
       id: "EV-TASKS",

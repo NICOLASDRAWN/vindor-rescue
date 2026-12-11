@@ -6,15 +6,18 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  Copy,
   FastForward,
   FileUp,
+  Globe,
   Loader2,
   Plus,
   ShieldCheck,
+  Terminal,
 } from "lucide-react";
 import type { EvidenceRecord, RescueCase } from "@/lib/types";
 
-type ActionKey = "advance" | "import" | "evidence" | "cert" | null;
+type ActionKey = "advance" | "import" | "evidence" | "osint" | "cert" | null;
 
 export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }) {
   const [cases, setCases] = useState<RescueCase[]>(initialCases);
@@ -33,6 +36,14 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
   const [evVerdict, setEvVerdict] = useState<EvidenceRecord["verdict"]>("clean");
   const [evDetail, setEvDetail] = useState("");
   const [removedCount, setRemovedCount] = useState("12");
+
+  // OSINT XposedOrNot ($0) check
+  const [osintEmail, setOsintEmail] = useState("");
+
+  // 1-click tsnet remote session generator (kept in browser RAM only, never saved to disk)
+  const [tsAuthKey, setTsAuthKey] = useState("");
+  const [operatorPubKey, setOperatorPubKey] = useState("");
+  const [copiedCmd, setCopiedCmd] = useState(false);
 
   const activeCase = cases.find((c) => c.id === selectedId) || cases[0];
   const isDemo = activeCase?.id === "VR-2026-DEMO";
@@ -97,6 +108,61 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
     );
     setEvCategory("");
     setEvDetail("");
+  }
+
+  async function handleOsintSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    if (!activeCase || busy || !osintEmail.trim()) return;
+    setBusy("osint");
+    setErrBanner("");
+    setOkBanner("");
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(activeCase.id)}/osint`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: osintEmail.trim() }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        breachCount?: number;
+        rescueCase?: RescueCase;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.rescueCase) {
+        throw new Error(data.error || "No se pudo verificar el correo.");
+      }
+      const next = data.rescueCase;
+      setCases((prev) => prev.map((c) => (c.id === next.id ? next : c)));
+      setOkBanner(
+        data.breachCount === 0
+          ? "OSINT completado: 0 brechas públicas encontradas (guardado en EV-OSINT)."
+          : `OSINT completado: ${data.breachCount} brecha(s) registrada(s) en EV-OSINT.`,
+      );
+      setOsintEmail("");
+      setTimeout(() => setOkBanner(""), 4500);
+    } catch (err) {
+      setErrBanner(err instanceof Error ? err.message : "Error consultando brechas.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function buildTsnetCommand(): string {
+    if (!activeCase) return "";
+    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3010";
+    const ak = tsAuthKey.trim() || "PEGA_AQUI_TU_TSKEY_EFIMERA";
+    const pk = operatorPubKey.trim() || "PEGA_AQUI_TU_SSH_ED25519_PUB";
+    return `.\\vindor-agent.exe --case ${activeCase.id} --authkey "${ak}" --pubkey "${pk}" --portal "${origin}" --ttl 60`;
+  }
+
+  async function handleCopyTsnetCmd() {
+    try {
+      await navigator.clipboard.writeText(buildTsnetCommand());
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 2500);
+    } catch {
+      // Clipboard fallback ignored
+    }
   }
 
   return (
@@ -291,6 +357,81 @@ export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }
                   ANALIZAR E IMPORTAR AL EXPEDIENTE
                 </button>
               </form>
+
+              {/* OSINT Live Email Breach Check ($0 XposedOrNot) + 1-Click tsnet Session Generator */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <form
+                  onSubmit={handleOsintSubmit}
+                  className="md:col-span-5 bg-white border border-[#0a0a0c] p-5 space-y-3"
+                >
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ff5500] font-bold flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5" />
+                    CHEQUEO BRECHAS OSINT ($0)
+                  </div>
+                  <p className="text-xs text-[#52525b] leading-relaxed">
+                    Consulta un correo en vivo contra <strong>XposedOrNot</strong> y guarda el resultado
+                    automáticamente en <code className="font-mono">EV-OSINT</code> (Fase 4).
+                  </p>
+                  <input
+                    type="email"
+                    required
+                    value={osintEmail}
+                    onChange={(e) => setOsintEmail(e.target.value)}
+                    placeholder="correo-del-cliente@gmail.com"
+                    className="w-full bg-[#f6f5f0] border border-[#d6d4cb] focus:border-[#0a0a0c] px-2.5 py-2 font-mono text-xs focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy !== null || !osintEmail.trim()}
+                    className="w-full py-2 px-3 bg-[#0a0a0c] text-[#ccff00] font-mono text-xs font-bold uppercase hover:bg-[#ff5500] hover:text-white disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2"
+                  >
+                    {busy === "osint" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Globe className="w-3.5 h-3.5" />
+                    )}
+                    {busy === "osint" ? "CONSULTANDO..." : "VERIFICAR BRECHAS EN VIVO"}
+                  </button>
+                </form>
+
+                <div className="md:col-span-7 bg-white border border-[#0a0a0c] p-5 space-y-3">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] font-bold flex items-center gap-1.5">
+                    <Terminal className="w-3.5 h-3.5 text-[#ff5500]" />
+                    GENERADOR 1-CLIC SESIÓN REMOTA (TSNET + SSH)
+                  </div>
+                  <p className="text-xs text-[#52525b]">
+                    Pega una AuthKey efímera de un solo uso de Tailscale + tu llave pública Ed25519
+                    (solo vive en RAM del navegador, nunca se guarda).
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="password"
+                      value={tsAuthKey}
+                      onChange={(e) => setTsAuthKey(e.target.value)}
+                      placeholder="tskey-auth-efimera..."
+                      className="bg-[#f6f5f0] border border-[#d6d4cb] px-2.5 py-1.5 font-mono text-[11px] focus:outline-none focus:border-[#0a0a0c]"
+                    />
+                    <input
+                      type="text"
+                      value={operatorPubKey}
+                      onChange={(e) => setOperatorPubKey(e.target.value)}
+                      placeholder="ssh-ed25519 AAAA..."
+                      className="bg-[#f6f5f0] border border-[#d6d4cb] px-2.5 py-1.5 font-mono text-[11px] focus:outline-none focus:border-[#0a0a0c]"
+                    />
+                  </div>
+                  <pre className="bg-[#0e0e12] text-[#ccff00] p-2.5 font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all">
+                    {buildTsnetCommand()}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={handleCopyTsnetCmd}
+                    className="px-3.5 py-1.5 bg-[#f6f5f0] border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase hover:bg-[#0a0a0c] hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedCmd ? "COMANDO COPIADO" : "COPIAR COMANDO TSNET"}
+                  </button>
+                </div>
+              </div>
 
               {/* Add Manual Evidence + Issue Zero-Trace Certificate */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
