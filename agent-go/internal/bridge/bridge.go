@@ -206,6 +206,22 @@ func handleJob(ctx context.Context, client *http.Client, base string, cfg Config
 		return
 	}
 
+	if job.Command == "disable_startup_entry" {
+		if cfg.IsControlEnabled != nil && !cfg.IsControlEnabled() {
+			postJobResult(client, base, cfg.CaseID, job.ID, false, "Bloqueado: el cliente desactivó el control remoto.")
+			return
+		}
+		if cfg.OnLog != nil {
+			cfg.OnLog(fmt.Sprintf("Optimizador quitó del inicio lento: %s", job.Args), "info")
+		}
+		ok, out := DisableStartupEntry(ctx, job.Args)
+		postJobResult(client, base, cfg.CaseID, job.ID, ok, out)
+		if cfg.OnLog != nil {
+			cfg.OnLog(fmt.Sprintf("Inicio actualizado (%v): %s", ok, job.Args), "ok")
+		}
+		return
+	}
+
 	if cfg.OnLog != nil {
 		cfg.OnLog(fmt.Sprintf("Especialista ejecutó: %s", job.Label), "info")
 	}
@@ -296,6 +312,20 @@ func ExecuteSafeCommand(ctx context.Context, command string) (bool, string) {
 		return true, inspectUserFolders()
 	case "clean_temp_files":
 		return true, cleanUserTempFiles()
+	case "pc_health_audit":
+		return RunPCHealthAudit(ctx)
+	case "clean_deep_safe":
+		return true, RunDeepSafeCleanup()
+	case "optimize_network_dns":
+		return OptimizeNetworkDNS(ctx)
+	case "winget_upgrade_check":
+		return WingetUpgradeCheck(ctx)
+	case "winget_upgrade_all":
+		return WingetUpgradeAll(ctx)
+	case "repair_windows_system":
+		return RepairWindowsSystem(ctx)
+	case "optimize_power_performance":
+		return OptimizePowerPerformance(ctx)
 	case "check_defender":
 		return runPS(ctx, "Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntispywareEnabled,QuickScanAge | Format-List | Out-String", 15*time.Second)
 	case "defender_quick_scan":

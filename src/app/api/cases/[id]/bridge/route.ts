@@ -5,6 +5,7 @@ import {
   getBridgeSnapshot,
   isAllowedCommand,
   setStreamActive,
+  validateStartupName,
   validateSupportCmd,
 } from "@/lib/bridge-store";
 import { getCaseById } from "@/lib/case-store";
@@ -75,6 +76,19 @@ export async function POST(
       return NextResponse.json({ ok: false, error: check.error }, { status: 400 });
     }
     validatedArgs = check.cmd;
+  } else if (command === "disable_startup_entry") {
+    const snap = getBridgeSnapshot(rescueCase.id);
+    if (!snap.controlEnabled) {
+      return NextResponse.json(
+        { ok: false, error: "El cliente desactivó el control remoto." },
+        { status: 403 },
+      );
+    }
+    const check = validateStartupName(String(body.args || ""));
+    if (!check.ok) {
+      return NextResponse.json({ ok: false, error: check.error }, { status: 400 });
+    }
+    validatedArgs = check.name;
   }
 
   const job = enqueueJob(rescueCase.id, command, validatedArgs);

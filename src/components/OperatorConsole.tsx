@@ -14,6 +14,7 @@ import {
   Download,
   FastForward,
   FileUp,
+  Gauge,
   Globe,
   Keyboard,
   Loader2,
@@ -32,6 +33,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { EvidenceRecord, RescueCase } from "@/lib/types";
+import { PcOptimizerPanel, type PcHealthSnapshotUI } from "./PcOptimizerPanel";
 
 type ActionKey =
   | "refresh"
@@ -44,7 +46,7 @@ type ActionKey =
   | "cert"
   | null;
 
-type WorkspaceTab = "puente" | "evidencia" | "viernes" | "cierre";
+type WorkspaceTab = "puente" | "optimizador" | "evidencia" | "viernes" | "cierre";
 
 interface ChatTurn {
   role: "user" | "viernes";
@@ -78,6 +80,8 @@ interface BridgeSnapshot {
     capturedAt: string;
     seq: number;
   } | null;
+  healthInitial: PcHealthSnapshotUI | null;
+  healthLatest: PcHealthSnapshotUI | null;
   jobs: BridgeJob[];
 }
 
@@ -621,6 +625,17 @@ export function OperatorConsole({
 
   const diagnosticJobs = (bridge?.jobs || []).filter((j) => j.command !== "capture_screen");
   const latestJob = diagnosticJobs[0] || null;
+  const optimizerCommands = new Set([
+    "clean_deep_safe",
+    "optimize_network_dns",
+    "winget_upgrade_check",
+    "winget_upgrade_all",
+    "repair_windows_system",
+    "disable_startup_entry",
+    "optimize_power_performance",
+  ]);
+  const latestOptimizerJob =
+    (bridge?.jobs || []).find((j) => optimizerCommands.has(j.command)) || null;
 
   return (
     <div className="space-y-4">
@@ -805,12 +820,12 @@ export function OperatorConsole({
               )}
             </div>
 
-            {/* 4-TAB NAVIGATION */}
-            <nav className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* 5-TAB NAVIGATION */}
+            <nav className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <button
                 type="button"
                 onClick={() => setActiveTab("puente")}
-                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-xs font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
+                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
                   activeTab === "puente"
                     ? "bg-[#0a0a0c] text-[#ccff00] hard-shadow-accent"
                     : "bg-white text-[#0a0a0c] hover:bg-[#f6f5f0]"
@@ -818,15 +833,35 @@ export function OperatorConsole({
               >
                 <span className="flex items-center gap-1.5">
                   <Monitor className="w-4 h-4 shrink-0" />
-                  1. Control Remoto
+                  1. Control
                 </span>
                 {bridge?.connected && <span className="w-2.5 h-2.5 bg-[#22c55e] inline-block" />}
               </button>
 
               <button
                 type="button"
+                onClick={() => setActiveTab("optimizador")}
+                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
+                  activeTab === "optimizador"
+                    ? "bg-[#0a0a0c] text-[#ccff00] hard-shadow-accent"
+                    : "bg-white text-[#0a0a0c] hover:bg-[#f6f5f0]"
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Gauge className="w-4 h-4 shrink-0" />
+                  2. Mejoras PC
+                </span>
+                {bridge?.healthLatest && (
+                  <span className="text-[10px] px-1.5 py-0.5 bg-[#ff5500] text-white">
+                    {bridge.healthLatest.score}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab("evidencia")}
-                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-xs font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
+                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
                   activeTab === "evidencia"
                     ? "bg-[#0a0a0c] text-[#ccff00] hard-shadow-accent"
                     : "bg-white text-[#0a0a0c] hover:bg-[#f6f5f0]"
@@ -834,7 +869,7 @@ export function OperatorConsole({
               >
                 <span className="flex items-center gap-1.5">
                   <ClipboardList className="w-4 h-4 shrink-0" />
-                  2. Evidencia
+                  3. Evidencia
                 </span>
                 <span className="text-[10px] px-1.5 py-0.5 bg-[#ff5500] text-white">
                   {activeCase.evidence.length}
@@ -844,7 +879,7 @@ export function OperatorConsole({
               <button
                 type="button"
                 onClick={() => setActiveTab("viernes")}
-                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-xs font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
+                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
                   activeTab === "viernes"
                     ? "bg-[#0a0a0c] text-[#ccff00] hard-shadow-accent"
                     : "bg-white text-[#0a0a0c] hover:bg-[#f6f5f0]"
@@ -852,14 +887,14 @@ export function OperatorConsole({
               >
                 <span className="flex items-center gap-1.5">
                   <Bot className="w-4 h-4 shrink-0" />
-                  3. Viernes IA
+                  4. Viernes IA
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("cierre")}
-                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-xs font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
+                className={`px-3 py-2.5 border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase text-left transition-colors cursor-pointer flex items-center justify-between ${
                   activeTab === "cierre"
                     ? "bg-[#0a0a0c] text-[#ccff00] hard-shadow-accent"
                     : "bg-white text-[#0a0a0c] hover:bg-[#f6f5f0]"
@@ -867,7 +902,7 @@ export function OperatorConsole({
               >
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
-                  4. OSINT y Cierre
+                  5. Cierre
                 </span>
               </button>
             </nav>
@@ -990,7 +1025,7 @@ export function OperatorConsole({
                           className="px-4 py-2 bg-[#ff5500] text-white font-mono text-xs font-bold uppercase hover:bg-[#e04b00] inline-flex items-center gap-1.5"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          DESCARGAR VindorRescue.exe (v0.9)
+                          DESCARGAR VindorRescue.exe (v1.0)
                         </a>
                       </div>
                     )}
@@ -1164,7 +1199,29 @@ export function OperatorConsole({
               </div>
             )}
 
-            {/* TAB 2: LIVE EVIDENCE + VERDICT + IMPORT */}
+            {/* TAB 2: PC OPTIMIZER & IMPROVEMENTS (0-100 BEFORE/AFTER) */}
+            {activeTab === "optimizador" && (
+              <PcOptimizerPanel
+                connected={Boolean(bridge?.connected)}
+                controlEnabled={Boolean(bridge?.controlEnabled)}
+                hostname={bridge?.hostname || ""}
+                isDemo={isDemo}
+                healthInitial={bridge?.healthInitial || null}
+                healthLatest={bridge?.healthLatest || null}
+                sendingCmdId={sendingCmdId}
+                latestOptimizerJob={latestOptimizerJob}
+                onRunCommand={(cmd, label, args) => void sendRemoteCommand(cmd, label, args)}
+                onPublishSummary={(summaryText) =>
+                  void patchCase(
+                    "apply_verdict",
+                    { aiSummary: summaryText },
+                    "Reporte de mejoras Antes/Después publicado en el Portal del Cliente.",
+                  )
+                }
+              />
+            )}
+
+            {/* TAB 3: LIVE EVIDENCE + VERDICT + IMPORT */}
             {activeTab === "evidencia" && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-4">

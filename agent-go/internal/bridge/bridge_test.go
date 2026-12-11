@@ -38,3 +38,11 @@ func TestExecuteSafeCommandAllowlist(t *testing.T) {
 		t.Fatalf("expected non-allowlisted command to be rejected")
 	}
 }
+
+func TestRunPCHealthAudit(t *testing.T) {
+	ok, raw := RunPCHealthAudit(context.Background())
+	if !ok || !strings.Contains(raw, `"score":`) {
+		t.Fatalf("RunPCHealthAudit failed: ok=%v raw=%s", ok, raw)
+	}
+	t.Logf("Live PC Health Audit JSON: %s", raw)
+}
