@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Download, Printer } from "lucide-react";
+import { Check, Cpu, Download, Printer } from "lucide-react";
 
 const SAFE_TRIAGE_PS1 = `# VINDOR RESCUE // Triaje Defensivo Solo-Lectura (Windows 10/11)
 # Transparencia total: NO modifica archivos, NO instala servicios, NO borra datos.
@@ -42,17 +42,25 @@ export function CaseActionsBar({ caseId }: { caseId: string }) {
 
   return (
     <div className="flex flex-wrap gap-3 no-print">
+      <a
+        href="/api/agent/download"
+        download="vindor-agent.exe"
+        className="px-4 py-2.5 bg-[#ff5500] text-white border border-[#0a0a0c] font-mono text-xs font-bold uppercase tracking-[0.06em] inline-flex items-center gap-2 hover:bg-[#e04b00] transition-colors"
+      >
+        <Cpu className="w-4 h-4" />
+        DESCARGAR AGENTE EFÍMERO (.EXE)
+      </a>
       <button
         type="button"
         onClick={handleDownloadScript}
         className={`px-4 py-2.5 border border-[#0a0a0c] font-mono text-xs font-bold uppercase tracking-[0.06em] inline-flex items-center gap-2 cursor-pointer transition-colors ${
           downloaded
             ? "bg-[#ccff00] text-[#0a0a0c]"
-            : "bg-[#ff5500] text-white hover:bg-[#e04b00]"
+            : "bg-[#f6f5f0] text-[#0a0a0c] hover:bg-[#0a0a0c] hover:text-white"
         }`}
       >
         {downloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-        {downloaded ? "KIT SOLO-LECTURA DESCARGADO" : "DESCARGAR KIT SOLO-LECTURA (.PS1)"}
+        {downloaded ? "KIT SOLO-LECTURA DESCARGADO" : "KIT SOLO-LECTURA (.PS1)"}
       </button>
       <button
         type="button"
