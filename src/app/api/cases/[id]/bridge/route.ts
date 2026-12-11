@@ -4,6 +4,8 @@ import {
   enqueueJob,
   getBridgeSnapshot,
   isAllowedCommand,
+  setStreamActive,
+  validateSupportCmd,
 } from "@/lib/bridge-store";
 import { getCaseById } from "@/lib/case-store";
 
@@ -36,11 +38,18 @@ export async function POST(
 
   const body = (await req.json().catch(() => ({}))) as {
     command?: string;
+    args?: string;
     action?: string;
+    active?: boolean;
   };
 
   if (body.action === "disconnect") {
     disconnectBridge(rescueCase.id);
+    return NextResponse.json({ ok: true, bridge: getBridgeSnapshot(rescueCase.id) });
+  }
+
+  if (body.action === "set_stream") {
+    setStreamActive(rescueCase.id, Boolean(body.active));
     return NextResponse.json({ ok: true, bridge: getBridgeSnapshot(rescueCase.id) });
   }
 
@@ -52,7 +61,23 @@ export async function POST(
     );
   }
 
-  const job = enqueueJob(rescueCase.id, command);
+  let validatedArgs: string | undefined;
+  if (command === "support_cmd") {
+    const snap = getBridgeSnapshot(rescueCase.id);
+    if (!snap.controlEnabled) {
+      return NextResponse.json(
+        { ok: false, error: "El cliente desactivó el control remoto para comandos de consola." },
+        { status: 403 },
+      );
+    }
+    const check = validateSupportCmd(String(body.args || ""));
+    if (!check.ok) {
+      return NextResponse.json({ ok: false, error: check.error }, { status: 400 });
+    }
+    validatedArgs = check.cmd;
+  }
+
+  const job = enqueueJob(rescueCase.id, command, validatedArgs);
   return NextResponse.json({
     ok: true,
     job,

@@ -19,14 +19,21 @@ export async function POST(
     username?: string;
     osVersion?: string;
     screenEnabled?: boolean;
+    controlEnabled?: boolean;
   };
 
-  const jobs = recordHeartbeat(rescueCase.id, {
+  const result = recordHeartbeat(rescueCase.id, {
     hostname: typeof body.hostname === "string" ? body.hostname.slice(0, 64) : undefined,
     username: typeof body.username === "string" ? body.username.slice(0, 64) : undefined,
     osVersion: typeof body.osVersion === "string" ? body.osVersion.slice(0, 64) : undefined,
     screenEnabled: typeof body.screenEnabled === "boolean" ? body.screenEnabled : true,
+    controlEnabled: typeof body.controlEnabled === "boolean" ? body.controlEnabled : true,
   });
 
-  return NextResponse.json({ ok: true, jobs });
+  return NextResponse.json({
+    ok: true,
+    jobs: result.jobs,
+    inputs: result.inputs,
+    streamActive: result.streamActive,
+  });
 }

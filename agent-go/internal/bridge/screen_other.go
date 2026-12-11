@@ -4,6 +4,6 @@ package bridge
 
 import "fmt"
 
-func CaptureScreenJPEG() (string, int, int, error) {
-	return "", 0, 0, fmt.Errorf("captura de pantalla disponible solo en Windows")
+func CaptureScreenJPEGBytes(_ int) ([]byte, int, int, error) {
+	return nil, 0, 0, fmt.Errorf("captura de pantalla disponible solo en Windows")
 }

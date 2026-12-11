@@ -4,7 +4,7 @@ import { getCaseById } from "@/lib/case-store";
 
 export const dynamic = "force-dynamic";
 
-const MAX_DATA_URL_LEN = 2_400_000; // ~1.8 MB base64 JPEG safety cap
+const MAX_BYTES = 1_800_000;
 
 export async function POST(
   req: NextRequest,
@@ -16,33 +16,48 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "Caso no encontrado." }, { status: 404 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as {
-    dataUrl?: string;
-    width?: number;
-    height?: number;
-    jobId?: string;
-  };
+  const contentType = req.headers.get("content-type") || "";
+  let buf: Buffer;
+  let width = Number(req.headers.get("x-frame-width")) || 1280;
+  let height = Number(req.headers.get("x-frame-height")) || 720;
+  let jobId = req.headers.get("x-job-id") || "";
 
-  const dataUrl = String(body.dataUrl || "");
-  if (!dataUrl.startsWith("data:image/jpeg;base64,") && !dataUrl.startsWith("data:image/png;base64,")) {
-    return NextResponse.json({ ok: false, error: "Formato de imagen inválido." }, { status: 400 });
+  if (contentType.includes("image/jpeg")) {
+    const ab = await req.arrayBuffer();
+    if (ab.byteLength < 100 || ab.byteLength > MAX_BYTES) {
+      return NextResponse.json({ ok: false, error: "Tamaño de frame inválido." }, { status: 413 });
+    }
+    buf = Buffer.from(ab);
+  } else {
+    const body = (await req.json().catch(() => ({}))) as {
+      dataUrl?: string;
+      width?: number;
+      height?: number;
+      jobId?: string;
+    };
+    const dataUrl = String(body.dataUrl || "");
+    const prefix = "data:image/jpeg;base64,";
+    if (!dataUrl.startsWith(prefix)) {
+      return NextResponse.json({ ok: false, error: "Formato JPEG requerido." }, { status: 400 });
+    }
+    buf = Buffer.from(dataUrl.slice(prefix.length), "base64");
+    if (buf.byteLength > MAX_BYTES) {
+      return NextResponse.json({ ok: false, error: "Captura demasiado grande." }, { status: 413 });
+    }
+    width = Number(body.width) || width;
+    height = Number(body.height) || height;
+    jobId = body.jobId || jobId;
   }
-  if (dataUrl.length > MAX_DATA_URL_LEN) {
-    return NextResponse.json({ ok: false, error: "Captura demasiado grande." }, { status: 413 });
-  }
 
-  const width = Number(body.width) || 1280;
-  const height = Number(body.height) || 720;
-  const frame = saveScreenFrame(rescueCase.id, dataUrl, width, height);
-
-  if (body.jobId) {
+  const meta = saveScreenFrame(rescueCase.id, buf, width, height);
+  if (jobId) {
     completeJob(
       rescueCase.id,
-      String(body.jobId),
+      String(jobId),
       true,
-      `Captura de pantalla recibida (${width}x${height} px).`,
+      `Captura de pantalla recibida (${meta.width}x${meta.height} px).`,
     );
   }
 
-  return NextResponse.json({ ok: true, capturedAt: frame.capturedAt });
+  return NextResponse.json({ ok: true, seq: meta.seq, capturedAt: meta.capturedAt });
 }

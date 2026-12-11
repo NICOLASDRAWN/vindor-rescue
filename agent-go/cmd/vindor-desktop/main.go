@@ -92,6 +92,18 @@ func main() {
 		writeJSON(w, http.StatusOK, svc.SetScreenEnabled(req.Enabled))
 	})
 
+	mux.HandleFunc("/local/control-toggle", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-Vindor-Local-Token") != csrfToken {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var req struct {
+			Enabled bool `json:"enabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		writeJSON(w, http.StatusOK, svc.SetControlEnabled(req.Enabled))
+	})
+
 	mux.HandleFunc("/local/zerotrace", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("X-Vindor-Local-Token") != csrfToken {
 			http.Error(w, "forbidden", http.StatusForbidden)

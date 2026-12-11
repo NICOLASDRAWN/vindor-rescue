@@ -119,11 +119,19 @@
         DIAGNOSTICAR Y CONECTAR CON SOPORTE
       </button>
 
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#f6f5f0;border:1px solid #d6d4cb;">
-        <span style="font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;">
-          VISTA DE PANTALLA (SOLO LECTURA)
-        </span>
-        <button id="screenToggleBtn" class="btn-mini" type="button">ACTIVA ✓</button>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#f6f5f0;border:1px solid #d6d4cb;">
+          <span style="font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;">
+            VIDEO DE PANTALLA EN VIVO
+          </span>
+          <button id="screenToggleBtn" class="btn-mini" type="button">ACTIVO ✓</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#f6f5f0;border:1px solid #d6d4cb;">
+          <span style="font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;">
+            CONTROL REMOTO (MOUSE / TECLADO / LIMPIEZA)
+          </span>
+          <button id="controlToggleBtn" class="btn-mini" type="button">ACTIVO ✓</button>
+        </div>
       </div>
 
       <details>
@@ -178,9 +186,13 @@
       else if (st.state === "done") $("startBtn").textContent = "✓ DIAGNÓSTICO SINCRONIZADO";
       else if (st.state === "closed") $("startBtn").textContent = "SESIÓN FINALIZADA Y LIMPIA";
 
-      $("screenToggleBtn").textContent = st.screenEnabled ? "ACTIVA ✓" : "PAUSADA";
+      $("screenToggleBtn").textContent = st.screenEnabled ? "ACTIVO ✓" : "PAUSADO";
       $("screenToggleBtn").style.background = st.screenEnabled ? "#0a0a0c" : "#f6f5f0";
       $("screenToggleBtn").style.color = st.screenEnabled ? "#ccff00" : "#52525b";
+
+      $("controlToggleBtn").textContent = st.controlEnabled ? "ACTIVO ✓" : "BLOQUEADO";
+      $("controlToggleBtn").style.background = st.controlEnabled ? "#ff5500" : "#f6f5f0";
+      $("controlToggleBtn").style.color = st.controlEnabled ? "#ffffff" : "#52525b";
 
       if (st.portalUrl && st.caseId) {
         $("portalLinkWrap").innerHTML = `<a href="${st.portalUrl}/caso/${st.caseId}" target="_blank" style="font-family:JetBrains Mono,monospace;font-size:10px;color:#ff5500;text-decoration:none;">VER CASO ↗</a>`;
@@ -227,6 +239,16 @@
     $("screenToggleBtn").addEventListener("click", async () => {
       const nextVal = !(current?.screenEnabled ?? true);
       const res = await fetch("/local/screen-toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Vindor-Local-Token": token },
+        body: JSON.stringify({ enabled: nextVal }),
+      });
+      if (res.ok) render(await res.json());
+    });
+
+    $("controlToggleBtn").addEventListener("click", async () => {
+      const nextVal = !(current?.controlEnabled ?? true);
+      const res = await fetch("/local/control-toggle", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Vindor-Local-Token": token },
         body: JSON.stringify({ enabled: nextVal }),

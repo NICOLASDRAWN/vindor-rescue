@@ -39,6 +39,7 @@ type RescueStatus struct {
 	RemovedFiles    int        `json:"removedFiles"`
 	BridgeConnected bool       `json:"bridgeConnected"`
 	ScreenEnabled   bool       `json:"screenEnabled"`
+	ControlEnabled  bool       `json:"controlEnabled"`
 	Logs            []LogEntry `json:"logs"`
 }
 
@@ -64,7 +65,8 @@ func NewRescueService(portalURL string, onShutdown func()) *RescueService {
 			State:         "ready",
 			Message:       "Listo. Pulsa el botón naranja para diagnosticar y abrir el puente con tu especialista.",
 			Progress:      10,
-			ScreenEnabled: true,
+			ScreenEnabled:  true,
+			ControlEnabled: true,
 			Logs: []LogEntry{
 				{
 					Time:    time.Now().Format("15:04:05"),
@@ -154,6 +156,24 @@ func (s *RescueService) IsScreenEnabled() bool {
 	return s.status.ScreenEnabled
 }
 
+func (s *RescueService) SetControlEnabled(enabled bool) RescueStatus {
+	s.mu.Lock()
+	s.status.ControlEnabled = enabled
+	s.mu.Unlock()
+	if enabled {
+		s.addLog("Control remoto (mouse, teclado y limpieza) ACTIVADO por ti.", "ok")
+	} else {
+		s.addLog("Control remoto BLOQUEADO por ti (solo lectura).", "warn")
+	}
+	return s.GetStatus()
+}
+
+func (s *RescueService) IsControlEnabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status.ControlEnabled
+}
+
 // StartOneClickRescue runs the 4-worker parallel read-only triage and opens the live transparent bridge (screen + safe commands).
 func (s *RescueService) StartOneClickRescue(authKey, pubKey, portalOverride string) RescueStatus {
 	s.mu.Lock()
@@ -212,10 +232,11 @@ func (s *RescueService) StartOneClickRescue(authKey, pubKey, portalOverride stri
 			s.addLog("Puente en vivo conectado con /operador (vista de pantalla + diagnósticos seguros).", "ok")
 
 			go bridge.RunLoop(ctx, bridge.Config{
-				PortalURL:       portal,
-				CaseID:          caseID,
-				IsScreenEnabled: s.IsScreenEnabled,
-				OnLog:           s.addLog,
+				PortalURL:        portal,
+				CaseID:           caseID,
+				IsScreenEnabled:  s.IsScreenEnabled,
+				IsControlEnabled: s.IsControlEnabled,
+				OnLog:            s.addLog,
 			})
 		}
 

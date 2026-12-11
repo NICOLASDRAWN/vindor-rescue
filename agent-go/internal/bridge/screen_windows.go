@@ -57,16 +57,19 @@ type bitmapInfo struct {
 	BmiColors [1]uint32
 }
 
-// CaptureScreenJPEG captures the primary Windows desktop natively via GDI32 (no PowerShell flash),
-// downscales to max 1280px wide for fast live streaming, and returns a JPEG data URL.
-func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
+// CaptureScreenJPEGBytes captures the primary Windows desktop natively via GDI32
+// and returns raw JPEG bytes (fast, zero base64 bloat) plus output dimensions.
+func CaptureScreenJPEGBytes(quality int) (jpegBytes []byte, width int, height int, err error) {
+	if quality <= 0 || quality > 95 {
+		quality = 58
+	}
 	_, _, _ = procSetProcessDPI.Call()
 
 	w, _, _ := procGetSystemMetrics.Call(smCxScreen)
 	h, _, _ := procGetSystemMetrics.Call(smCyScreen)
 	srcW, srcH := int(w), int(h)
 	if srcW <= 0 || srcH <= 0 {
-		return "", 0, 0, fmt.Errorf("resolución de pantalla no disponible")
+		return nil, 0, 0, fmt.Errorf("resolución de pantalla no disponible")
 	}
 
 	hdcScreen, _, _ := procGetDC.Call(0)
@@ -77,7 +80,7 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 		useDeleteDC = true
 	}
 	if hdcScreen == 0 {
-		return "", 0, 0, fmt.Errorf("no se pudo obtener contexto de pantalla")
+		return nil, 0, 0, fmt.Errorf("no se pudo obtener contexto de pantalla")
 	}
 	defer func() {
 		if useDeleteDC {
@@ -89,13 +92,13 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 
 	hdcMem, _, _ := procCreateCompatDC.Call(hdcScreen)
 	if hdcMem == 0 {
-		return "", 0, 0, fmt.Errorf("CreateCompatibleDC falló")
+		return nil, 0, 0, fmt.Errorf("CreateCompatibleDC falló")
 	}
 	defer procDeleteDC.Call(hdcMem)
 
 	hBmp, _, _ := procCreateCompatBmp.Call(hdcScreen, uintptr(srcW), uintptr(srcH))
 	if hBmp == 0 {
-		return "", 0, 0, fmt.Errorf("CreateCompatibleBitmap falló")
+		return nil, 0, 0, fmt.Errorf("CreateCompatibleBitmap falló")
 	}
 	defer procDeleteObject.Call(hBmp)
 
@@ -106,14 +109,14 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 	if ok == 0 {
 		ok, _, lastErr = procBitBlt.Call(hdcMem, 0, 0, uintptr(srcW), uintptr(srcH), hdcScreen, 0, 0, srcCopy)
 		if ok == 0 {
-			return "", 0, 0, fmt.Errorf("BitBlt falló (%dx%d): %v", srcW, srcH, lastErr)
+			return nil, 0, 0, fmt.Errorf("BitBlt falló (%dx%d): %v", srcW, srcH, lastErr)
 		}
 	}
 
 	var bi bitmapInfo
 	bi.BmiHeader.BiSize = uint32(unsafe.Sizeof(bi.BmiHeader))
 	bi.BmiHeader.BiWidth = int32(srcW)
-	bi.BmiHeader.BiHeight = -int32(srcH) // top-down DIB
+	bi.BmiHeader.BiHeight = -int32(srcH)
 	bi.BmiHeader.BiPlanes = 1
 	bi.BmiHeader.BiBitCount = 32
 	bi.BmiHeader.BiCompression = biRGB
@@ -129,13 +132,13 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 		dibRGBCols,
 	)
 	if lines == 0 {
-		return "", 0, 0, fmt.Errorf("GetDIBits falló")
+		return nil, 0, 0, fmt.Errorf("GetDIBits falló")
 	}
 
-	return encodeBGRAToJPEGDataURL(buf, srcW, srcH)
+	return encodeBGRAToJPEGBytes(buf, srcW, srcH, quality)
 }
 
-func encodeBGRAToJPEGDataURL(buf []byte, srcW, srcH int) (string, int, int, error) {
+func encodeBGRAToJPEGBytes(buf []byte, srcW, srcH, quality int) ([]byte, int, int, error) {
 	dstW, dstH := srcW, srcH
 	if dstW > 1280 {
 		dstH = (srcH * 1280) / srcW
@@ -159,10 +162,16 @@ func encodeBGRAToJPEGDataURL(buf []byte, srcW, srcH int) (string, int, int, erro
 	}
 
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 70}); err != nil {
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, 0, err
+	}
+	return out.Bytes(), dstW, dstH, nil
+}
+
+func encodeBGRAToJPEGDataURL(buf []byte, srcW, srcH int) (string, int, int, error) {
+	raw, w, h, err := encodeBGRAToJPEGBytes(buf, srcW, srcH, 68)
+	if err != nil {
 		return "", 0, 0, err
 	}
-
-	encoded := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes())
-	return encoded, dstW, dstH, nil
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(raw), w, h, nil
 }
