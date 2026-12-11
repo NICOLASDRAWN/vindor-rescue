@@ -19,6 +19,7 @@ var (
 	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
 	procGetDC            = user32.NewProc("GetDC")
 	procReleaseDC        = user32.NewProc("ReleaseDC")
+	procCreateDCW        = gdi32.NewProc("CreateDCW")
 	procCreateCompatDC   = gdi32.NewProc("CreateCompatibleDC")
 	procDeleteDC         = gdi32.NewProc("DeleteDC")
 	procCreateCompatBmp  = gdi32.NewProc("CreateCompatibleBitmap")
@@ -32,6 +33,7 @@ const (
 	smCxScreen = 0
 	smCyScreen = 1
 	srcCopy    = 0x00CC0020
+	captureBlt = 0x40000000
 	biRGB      = 0
 	dibRGBCols = 0
 )
@@ -68,10 +70,22 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 	}
 
 	hdcScreen, _, _ := procGetDC.Call(0)
+	useDeleteDC := false
 	if hdcScreen == 0 {
-		return "", 0, 0, fmt.Errorf("GetDC falló")
+		dispPtr, _ := syscall.UTF16PtrFromString("DISPLAY")
+		hdcScreen, _, _ = procCreateDCW.Call(uintptr(unsafe.Pointer(dispPtr)), 0, 0, 0)
+		useDeleteDC = true
 	}
-	defer procReleaseDC.Call(0, hdcScreen)
+	if hdcScreen == 0 {
+		return "", 0, 0, fmt.Errorf("no se pudo obtener contexto de pantalla")
+	}
+	defer func() {
+		if useDeleteDC {
+			procDeleteDC.Call(hdcScreen)
+		} else {
+			procReleaseDC.Call(0, hdcScreen)
+		}
+	}()
 
 	hdcMem, _, _ := procCreateCompatDC.Call(hdcScreen)
 	if hdcMem == 0 {
@@ -88,9 +102,12 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 	oldObj, _, _ := procSelectObject.Call(hdcMem, hBmp)
 	defer procSelectObject.Call(hdcMem, oldObj)
 
-	ok, _, _ := procBitBlt.Call(hdcMem, 0, 0, uintptr(srcW), uintptr(srcH), hdcScreen, 0, 0, srcCopy)
+	ok, _, lastErr := procBitBlt.Call(hdcMem, 0, 0, uintptr(srcW), uintptr(srcH), hdcScreen, 0, 0, srcCopy|captureBlt)
 	if ok == 0 {
-		return "", 0, 0, fmt.Errorf("BitBlt falló")
+		ok, _, lastErr = procBitBlt.Call(hdcMem, 0, 0, uintptr(srcW), uintptr(srcH), hdcScreen, 0, 0, srcCopy)
+		if ok == 0 {
+			return "", 0, 0, fmt.Errorf("BitBlt falló (%dx%d): %v", srcW, srcH, lastErr)
+		}
 	}
 
 	var bi bitmapInfo
@@ -115,7 +132,10 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 		return "", 0, 0, fmt.Errorf("GetDIBits falló")
 	}
 
-	// Downscale to max 1280px wide using clean nearest-neighbor sampling for ultra-low latency
+	return encodeBGRAToJPEGDataURL(buf, srcW, srcH)
+}
+
+func encodeBGRAToJPEGDataURL(buf []byte, srcW, srcH int) (string, int, int, error) {
 	dstW, dstH := srcW, srcH
 	if dstW > 1280 {
 		dstH = (srcH * 1280) / srcW
@@ -131,7 +151,6 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 			sx := (x * srcW) / dstW
 			si := srcRow + sx*4
 			di := dstRow + x*4
-			// DIB is BGRA -> convert to RGBA
 			img.Pix[di+0] = buf[si+2]
 			img.Pix[di+1] = buf[si+1]
 			img.Pix[di+2] = buf[si+0]
@@ -140,7 +159,7 @@ func CaptureScreenJPEG() (dataURL string, width int, height int, err error) {
 	}
 
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 68}); err != nil {
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 70}); err != nil {
 		return "", 0, 0, err
 	}
 
