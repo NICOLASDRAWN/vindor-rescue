@@ -1,0 +1,387 @@
+"use client";
+
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  FastForward,
+  FileUp,
+  Loader2,
+  Plus,
+  ShieldCheck,
+} from "lucide-react";
+import type { EvidenceRecord, RescueCase } from "@/lib/types";
+
+type ActionKey = "advance" | "import" | "evidence" | "cert" | null;
+
+export function OperatorConsole({ initialCases }: { initialCases: RescueCase[] }) {
+  const [cases, setCases] = useState<RescueCase[]>(initialCases);
+  const [selectedId, setSelectedId] = useState<string>(
+    initialCases.find((c) => c.id !== "VR-2026-DEMO")?.id || initialCases[0]?.id || "VR-2026-DEMO",
+  );
+  const [busy, setBusy] = useState<ActionKey>(null);
+  const [okBanner, setOkBanner] = useState("");
+  const [errBanner, setErrBanner] = useState("");
+
+  // Import triage form
+  const [triageText, setTriageText] = useState("");
+
+  // Add manual evidence form
+  const [evCategory, setEvCategory] = useState("");
+  const [evVerdict, setEvVerdict] = useState<EvidenceRecord["verdict"]>("clean");
+  const [evDetail, setEvDetail] = useState("");
+  const [removedCount, setRemovedCount] = useState("12");
+
+  const activeCase = cases.find((c) => c.id === selectedId) || cases[0];
+  const isDemo = activeCase?.id === "VR-2026-DEMO";
+
+  async function patchCase(actionKey: ActionKey, payload: Record<string, unknown>, successMsg: string) {
+    if (!activeCase || busy) return;
+    setBusy(actionKey);
+    setErrBanner("");
+    setOkBanner("");
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(activeCase.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { ok?: boolean; rescueCase?: RescueCase; error?: string };
+      if (!res.ok || !data.ok || !data.rescueCase) {
+        throw new Error(data.error || "No se pudo actualizar el caso.");
+      }
+      const next = data.rescueCase;
+      setCases((prev) => prev.map((c) => (c.id === next.id ? next : c)));
+      setOkBanner(successMsg);
+      setTimeout(() => setOkBanner(""), 3500);
+    } catch (err) {
+      setErrBanner(err instanceof Error ? err.message : "Error de red.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function handleFileUpload(ev: ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setTriageText(String(reader.result || ""));
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleImportSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    if (!triageText.trim()) return;
+    await patchCase(
+      "import",
+      { action: "import_triage", triageText },
+      "Reporte solo-lectura analizado e importado al Libro de Evidencia.",
+    );
+    setTriageText("");
+  }
+
+  async function handleEvidenceSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    if (!evCategory.trim() || !evDetail.trim()) return;
+    await patchCase(
+      "evidence",
+      {
+        action: "add_evidence",
+        evidence: { category: evCategory, verdict: evVerdict, detail: evDetail },
+      },
+      "Evidencia agregada al expediente del caso.",
+    );
+    setEvCategory("");
+    setEvDetail("");
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Left 4 cols: Case Queue */}
+      <aside className="lg:col-span-4 bg-white border border-[#0a0a0c] hard-shadow">
+        <div className="p-4 border-b border-[#0a0a0c] bg-[#0e0e12] text-[#f6f5f0] flex items-center justify-between">
+          <span className="font-mono text-xs font-bold uppercase tracking-[0.1em]">
+            CASOS ACTIVOS ({cases.length})
+          </span>
+          <Link
+            href="/#triaje"
+            className="font-mono text-[10px] px-2 py-0.5 bg-[#ff5500] text-white font-bold uppercase"
+          >
+            + NUEVO
+          </Link>
+        </div>
+        <div className="divide-y divide-[#e4e2d9] max-h-[640px] overflow-y-auto">
+          {cases.map((c) => {
+            const done = c.phases.filter((p) => p.status === "completed").length;
+            const selected = c.id === activeCase?.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(c.id);
+                  setOkBanner("");
+                  setErrBanner("");
+                }}
+                className={`w-full text-left p-4 transition-colors cursor-pointer ${
+                  selected ? "bg-[#0a0a0c] text-[#f6f5f0]" : "bg-white hover:bg-[#f6f5f0]"
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono text-xs mb-1">
+                  <span className={selected ? "text-[#ccff00] font-bold" : "font-bold text-[#0a0a0c]"}>
+                    {c.id}
+                  </span>
+                  <span className={selected ? "text-[#ff5500]" : "text-[#52525b]"}>
+                    {done}/5 FASES
+                  </span>
+                </div>
+                <div className="text-sm font-bold leading-snug">{c.categoryLabel}</div>
+                <div
+                  className={`font-mono text-[11px] mt-1 ${
+                    selected ? "text-[#a1a1aa]" : "text-[#52525b]"
+                  }`}
+                >
+                  {c.clientAlias}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Right 8 cols: Active Case Controls */}
+      {activeCase && (
+        <section className="lg:col-span-8 space-y-6">
+          <div className="bg-white border border-[#0a0a0c] p-6 hard-shadow space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#d6d4cb] pb-4">
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ff5500] font-bold">
+                  PANEL DE OPERACIÓN EN VIVO // {activeCase.id}
+                </div>
+                <h2 className="text-2xl font-bold tracking-[-0.03em] mt-1">
+                  {activeCase.categoryLabel}
+                </h2>
+                <p className="font-mono text-xs text-[#52525b] mt-1">
+                  {activeCase.clientAlias} · {activeCase.os.toUpperCase()} ·{" "}
+                  {activeCase.evidence.length} evidencias
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/caso/${activeCase.id}`}
+                  target="_blank"
+                  className="px-3.5 py-2 border border-[#0a0a0c] bg-[#f6f5f0] font-mono text-xs font-bold uppercase inline-flex items-center gap-1.5 hover:bg-[#0a0a0c] hover:text-white transition-colors"
+                >
+                  VER PORTAL CLIENTE
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+                {!isDemo && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() =>
+                      patchCase("advance", { action: "advance_phase" }, "Fase avanzada en tiempo real.")
+                    }
+                    className="px-3.5 py-2 bg-[#ff5500] text-white border border-[#0a0a0c] font-mono text-xs font-bold uppercase inline-flex items-center gap-1.5 hover:bg-[#e04b00] disabled:opacity-60 cursor-pointer"
+                  >
+                    {busy === "advance" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FastForward className="w-3.5 h-3.5" />
+                    )}
+                    AVANZAR FASE
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {okBanner && (
+              <div className="p-3 bg-[#dcfce7] border border-[#15803d] font-mono text-xs text-[#166534] flex items-center gap-2">
+                <Check className="w-4 h-4" />
+                {okBanner}
+              </div>
+            )}
+            {errBanner && (
+              <div className="p-3 bg-[#fef2f2] border border-[#b91c1c] font-mono text-xs text-[#b91c1c]">
+                {errBanner}
+              </div>
+            )}
+            {isDemo && (
+              <div className="p-3 bg-[#f6f5f0] border border-[#d6d4cb] font-mono text-xs text-[#52525b]">
+                El caso <strong className="text-[#0a0a0c]">VR-2026-DEMO</strong> es de demostración
+                (solo lectura). Selecciona cualquiera de tus casos creados en la izquierda para
+                editar fases, importar reportes `.ps1` y emitir el Certificado Cero Huella.
+              </div>
+            )}
+
+            {/* Mini 5-phase strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {activeCase.phases.map((p) => (
+                <div
+                  key={p.code}
+                  className={`p-2.5 border font-mono text-[11px] ${
+                    p.status === "completed"
+                      ? "bg-[#0e0e12] text-[#ccff00] border-[#0a0a0c]"
+                      : p.status === "active"
+                        ? "bg-[#fff7ed] text-[#ff5500] border-[#ff5500] font-bold"
+                        : "bg-[#f6f5f0] text-[#71717a] border-[#d6d4cb]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span>0{p.index}</span>
+                    {p.status === "completed" && <CheckCircle2 className="w-3.5 h-3.5" />}
+                  </div>
+                  <div className="mt-1 truncate">{p.code}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {!isDemo && (
+            <>
+              {/* Auto-Import Read-Only .ps1 Report */}
+              <form
+                onSubmit={handleImportSubmit}
+                className="bg-white border border-[#0a0a0c] p-6 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ff5500] font-bold">
+                      IMPORTADOR AUTOMÁTICO DE TRIAJE (.TXT)
+                    </div>
+                    <p className="text-xs text-[#52525b] mt-0.5">
+                      Carga o pega el archivo <code className="font-mono">VINDOR_TRIAJE_*.txt</code>{" "}
+                      generado por el kit solo-lectura para poblar Defender, VSS, tareas y red al instante.
+                    </p>
+                  </div>
+                  <label className="px-3 py-1.5 bg-[#f6f5f0] border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase cursor-pointer hover:bg-[#0a0a0c] hover:text-white transition-colors inline-flex items-center gap-1.5">
+                    <FileUp className="w-3.5 h-3.5" />
+                    CARGAR .TXT
+                    <input
+                      type="file"
+                      accept=".txt,.log"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={triageText}
+                  onChange={(e) => setTriageText(e.target.value)}
+                  placeholder="Pega aquí el contenido del reporte VINDOR_TRIAJE_*.txt..."
+                  className="w-full bg-[#f6f5f0] border border-[#d6d4cb] focus:border-[#0a0a0c] p-3 font-mono text-xs focus:outline-none"
+                />
+
+                <button
+                  type="submit"
+                  disabled={busy !== null || !triageText.trim()}
+                  className="px-4 py-2.5 bg-[#0a0a0c] text-[#f6f5f0] font-mono text-xs font-bold uppercase tracking-[0.06em] hover:bg-[#ff5500] disabled:opacity-50 cursor-pointer inline-flex items-center gap-2"
+                >
+                  {busy === "import" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <FileUp className="w-4 h-4" />
+                  )}
+                  ANALIZAR E IMPORTAR AL EXPEDIENTE
+                </button>
+              </form>
+
+              {/* Add Manual Evidence + Issue Zero-Trace Certificate */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                <form
+                  onSubmit={handleEvidenceSubmit}
+                  className="md:col-span-7 bg-white border border-[#0a0a0c] p-5 space-y-3"
+                >
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] font-bold">
+                    AGREGAR EVIDENCIA MANUAL
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={evCategory}
+                      onChange={(e) => setEvCategory(e.target.value)}
+                      placeholder="Área (ej. Dark Web OSINT)"
+                      className="bg-[#f6f5f0] border border-[#d6d4cb] px-2.5 py-2 text-xs focus:outline-none focus:border-[#0a0a0c]"
+                    />
+                    <select
+                      value={evVerdict}
+                      onChange={(e) => setEvVerdict(e.target.value as EvidenceRecord["verdict"])}
+                      className="bg-[#f6f5f0] border border-[#d6d4cb] px-2.5 py-2 font-mono text-xs focus:outline-none focus:border-[#0a0a0c]"
+                    >
+                      <option value="clean">clean (Limpio)</option>
+                      <option value="remediated">remediated (Rescatado)</option>
+                      <option value="attention">attention (Atención)</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={evDetail}
+                    onChange={(e) => setEvDetail(e.target.value)}
+                    placeholder="Detalle verificado (ej. 152 archivos restaurados desde ShadowCopy1)..."
+                    className="w-full bg-[#f6f5f0] border border-[#d6d4cb] p-2.5 text-xs focus:outline-none focus:border-[#0a0a0c]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy !== null || !evCategory.trim() || !evDetail.trim()}
+                    className="px-3.5 py-2 bg-[#f6f5f0] border border-[#0a0a0c] font-mono text-xs font-bold uppercase hover:bg-[#0a0a0c] hover:text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    REGISTRAR EVIDENCIA
+                  </button>
+                </form>
+
+                <div className="md:col-span-5 bg-[#0e0e12] text-[#f6f5f0] border border-[#0a0a0c] p-5 hard-shadow-accent flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ccff00] font-bold flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4" />
+                      CIERRE CERO HUELLA
+                    </div>
+                    <p className="text-xs text-[#a1a1aa] mt-2 leading-relaxed">
+                      Marca las 5 fases como completadas y sella el certificado criptográfico SHA-256 visible para el cliente.
+                    </p>
+                  </div>
+                  <div className="space-y-2.5">
+                    <label className="block font-mono text-[10px] text-[#8e8e9c] uppercase">
+                      Archivos / artefactos removidos
+                      <input
+                        type="number"
+                        min={0}
+                        max={999}
+                        value={removedCount}
+                        onChange={(e) => setRemovedCount(e.target.value)}
+                        className="mt-1 w-full bg-[#16161c] border border-[#343440] px-2.5 py-1.5 text-xs text-white font-mono"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        patchCase(
+                          "cert",
+                          {
+                            action: "issue_certificate",
+                            removedArtifactsCount: Number(removedCount) || 0,
+                          },
+                          "Certificado Cero Huella SHA-256 emitido y publicado en el portal del caso.",
+                        )
+                      }
+                      className="w-full py-2.5 px-3 bg-[#ccff00] text-[#0a0a0c] font-mono text-xs font-bold uppercase hover:bg-[#ff5500] hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {busy === "cert" ? "SELLANDO..." : "EMITIR CERTIFICADO SHA-256"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

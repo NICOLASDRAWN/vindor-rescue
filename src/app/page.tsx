@@ -75,6 +75,9 @@ export default function HomePage() {
             <Link href="/caso/VR-2026-DEMO" className="hover:text-[#0a0a0c]">
               Caso Demo
             </Link>
+            <Link href="/operador" className="hover:text-[#ff5500] font-bold text-[#0a0a0c]">
+              Operador
+            </Link>
           </nav>
 
           <a

@@ -156,3 +156,14 @@ export async function getCaseById(id: string): Promise<RescueCase | null> {
   const store = await readStore();
   return store[cleanId] ?? null;
 }
+
+export async function listAllCases(): Promise<RescueCase[]> {
+  const store = await readStore();
+  const merged = new Map<string, RescueCase>();
+  merged.set(DEMO_CASE.id, DEMO_CASE);
+  for (const [k, v] of Object.entries(store)) merged.set(k, v);
+  for (const [k, v] of memoryFallback.entries()) merged.set(k, v);
+  return Array.from(merged.values()).sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
+}
