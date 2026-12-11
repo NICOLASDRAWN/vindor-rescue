@@ -67,9 +67,17 @@ export default async function CasePortalPage({
             <ArrowLeft className="w-4 h-4" />
             VINDOR RESCUE
           </Link>
-          <span className="font-mono text-xs font-bold px-2.5 py-1 bg-[#0a0a0c] text-[#ccff00]">
-            {rescueCase.id}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-xs font-bold px-2.5 py-1 bg-[#0a0a0c] text-[#ccff00]">
+              {rescueCase.id}
+            </span>
+            <Link
+              href={`/operador?case=${encodeURIComponent(rescueCase.id)}`}
+              className="px-3 py-1.5 bg-[#ff5500] text-white border border-[#0a0a0c] font-mono text-[11px] font-bold uppercase tracking-[0.06em] hover:bg-[#0a0a0c] transition-colors"
+            >
+              PANEL OPERADOR →
+            </Link>
+          </div>
         </div>
       </header>
 
