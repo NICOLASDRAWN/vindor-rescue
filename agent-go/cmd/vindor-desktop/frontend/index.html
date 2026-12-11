@@ -116,11 +116,18 @@
       <p id="statusMsg" class="msg">Conectando con tu portal local...</p>
 
       <button id="startBtn" class="btn btn-primary" type="button">
-        SOLICITAR AYUDA Y DIAGNOSTICAR AHORA
+        DIAGNOSTICAR Y CONECTAR CON SOPORTE
       </button>
 
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#f6f5f0;border:1px solid #d6d4cb;">
+        <span style="font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;">
+          VISTA DE PANTALLA (SOLO LECTURA)
+        </span>
+        <button id="screenToggleBtn" class="btn-mini" type="button">ACTIVA ✓</button>
+      </div>
+
       <details>
-        <summary>▸ Opciones avanzadas: Túnel remoto cifrado (tsnet)</summary>
+        <summary>▸ Servidor de soporte / Túnel avanzado</summary>
         <div class="adv">
           <input id="portalInput" type="text" placeholder="URL Portal (ej. http://localhost:3010)" />
           <input id="authKeyInput" type="password" placeholder="Tailscale AuthKey efímera (opcional)" />
@@ -159,17 +166,21 @@
 
       const dot = $("dot");
       dot.className = "dot";
-      if (st.state === "running") { $("stateLabel").textContent = "ANALIZANDO"; dot.classList.add("run"); }
-      else if (st.state === "connected") { $("stateLabel").textContent = "CIFRADO ACTIVO"; }
+      if (st.state === "running") { $("stateLabel").textContent = "CONECTANDO"; dot.classList.add("run"); }
+      else if (st.state === "connected") { $("stateLabel").textContent = "PUENTE EN VIVO"; }
       else if (st.state === "done") { $("stateLabel").textContent = "COMPLETADO"; }
       else if (st.state === "closed") { $("stateLabel").textContent = "CERO HUELLA"; dot.classList.add("closed"); }
       else { $("stateLabel").textContent = "LISTO"; }
 
       $("startBtn").disabled = st.state === "running" || st.state === "connected" || st.state === "closed";
-      if (st.state === "running") $("startBtn").textContent = "EJECUTANDO TRIAJE PARALELO...";
-      else if (st.state === "connected") $("startBtn").textContent = "TÚNEL CIFRADO ACTIVO";
+      if (st.state === "running") $("startBtn").textContent = "EJECUTANDO TRIAJE Y ABRIENDO PUENTE...";
+      else if (st.state === "connected") $("startBtn").textContent = "● PUENTE CONECTADO CON TU ESPECIALISTA";
       else if (st.state === "done") $("startBtn").textContent = "✓ DIAGNÓSTICO SINCRONIZADO";
       else if (st.state === "closed") $("startBtn").textContent = "SESIÓN FINALIZADA Y LIMPIA";
+
+      $("screenToggleBtn").textContent = st.screenEnabled ? "ACTIVA ✓" : "PAUSADA";
+      $("screenToggleBtn").style.background = st.screenEnabled ? "#0a0a0c" : "#f6f5f0";
+      $("screenToggleBtn").style.color = st.screenEnabled ? "#ccff00" : "#52525b";
 
       if (st.portalUrl && st.caseId) {
         $("portalLinkWrap").innerHTML = `<a href="${st.portalUrl}/caso/${st.caseId}" target="_blank" style="font-family:JetBrains Mono,monospace;font-size:10px;color:#ff5500;text-decoration:none;">VER CASO ↗</a>`;
@@ -209,6 +220,16 @@
           authKey: $("authKeyInput").value,
           pubKey: $("pubKeyInput").value,
         }),
+      });
+      if (res.ok) render(await res.json());
+    });
+
+    $("screenToggleBtn").addEventListener("click", async () => {
+      const nextVal = !(current?.screenEnabled ?? true);
+      const res = await fetch("/local/screen-toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Vindor-Local-Token": token },
+        body: JSON.stringify({ enabled: nextVal }),
       });
       if (res.ok) render(await res.json());
     });

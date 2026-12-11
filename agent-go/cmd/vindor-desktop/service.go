@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/NICOLASDRAWN/vindor-rescue/agent-go/internal/bridge"
 	"github.com/NICOLASDRAWN/vindor-rescue/agent-go/internal/cleanup"
 	"github.com/NICOLASDRAWN/vindor-rescue/agent-go/internal/triage"
 	"github.com/NICOLASDRAWN/vindor-rescue/agent-go/internal/tunnel"
@@ -36,6 +37,8 @@ type RescueStatus struct {
 	ReportPath      string     `json:"reportPath,omitempty"`
 	ZeroHash        string     `json:"zeroHash,omitempty"`
 	RemovedFiles    int        `json:"removedFiles"`
+	BridgeConnected bool       `json:"bridgeConnected"`
+	ScreenEnabled   bool       `json:"screenEnabled"`
 	Logs            []LogEntry `json:"logs"`
 }
 
@@ -58,9 +61,10 @@ func NewRescueService(portalURL string, onShutdown func()) *RescueService {
 		status: RescueStatus{
 			CaseID:    generateFallbackCode(),
 			PortalURL: strings.TrimRight(portalURL, "/"),
-			State:     "ready",
-			Message:   "Listo. Comparte este código con tu especialista o inicia el diagnóstico.",
-			Progress:  10,
+			State:         "ready",
+			Message:       "Listo. Pulsa el botón naranja para diagnosticar y abrir el puente con tu especialista.",
+			Progress:      10,
+			ScreenEnabled: true,
 			Logs: []LogEntry{
 				{
 					Time:    time.Now().Format("15:04:05"),
@@ -132,7 +136,25 @@ func (s *RescueService) GetStatus() RescueStatus {
 	return cp
 }
 
-// StartOneClickRescue runs the 4-worker parallel read-only triage and optionally opens an ephemeral tsnet SSH tunnel.
+func (s *RescueService) SetScreenEnabled(enabled bool) RescueStatus {
+	s.mu.Lock()
+	s.status.ScreenEnabled = enabled
+	s.mu.Unlock()
+	if enabled {
+		s.addLog("Vista de pantalla en vivo ACTIVADA (solo lectura).", "ok")
+	} else {
+		s.addLog("Vista de pantalla en vivo PAUSADA por el usuario.", "warn")
+	}
+	return s.GetStatus()
+}
+
+func (s *RescueService) IsScreenEnabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status.ScreenEnabled
+}
+
+// StartOneClickRescue runs the 4-worker parallel read-only triage and opens the live transparent bridge (screen + safe commands).
 func (s *RescueService) StartOneClickRescue(authKey, pubKey, portalOverride string) RescueStatus {
 	s.mu.Lock()
 	if s.status.State == "running" || s.status.State == "connected" {
@@ -177,13 +199,29 @@ func (s *RescueService) StartOneClickRescue(authKey, pubKey, portalOverride stri
 			}
 		}
 
-		// Optional ephemeral tsnet tunnel if operator provided single-use authKey + Ed25519 pubKey
-		if strings.TrimSpace(authKey) != "" && strings.TrimSpace(pubKey) != "" {
+		// Launch transparent Live Bridge (real-time screen view + allowlisted diagnostics from /operador)
+		if portal != "" {
 			s.mu.Lock()
-			s.status.Progress = 82
-			s.status.Message = "Abriendo canal cifrado temporal en memoria (tsnet)..."
+			if s.status.State != "closed" {
+				s.status.State = "connected"
+				s.status.BridgeConnected = true
+				s.status.Progress = 100
+				s.status.Message = "Puente en vivo conectado. Tu especialista ya puede ver tu pantalla y ayudarte desde su panel."
+			}
 			s.mu.Unlock()
-			s.addLog("Conectando túnel cifrado efímero (sin MSI ni OpenSSH)...", "info")
+			s.addLog("Puente en vivo conectado con /operador (vista de pantalla + diagnósticos seguros).", "ok")
+
+			go bridge.RunLoop(ctx, bridge.Config{
+				PortalURL:       portal,
+				CaseID:          caseID,
+				IsScreenEnabled: s.IsScreenEnabled,
+				OnLog:           s.addLog,
+			})
+		}
+
+		// Optional ephemeral tsnet tunnel if operator also provided single-use authKey + Ed25519 pubKey
+		if strings.TrimSpace(authKey) != "" && strings.TrimSpace(pubKey) != "" {
+			s.addLog("Conectando túnel cifrado adicional (tsnet)...", "info")
 
 			tsLogger := log.New(&uiLogWriter{svc: s}, "", 0)
 			sess, err := tunnel.Start(ctx, tunnel.Config{
@@ -195,26 +233,26 @@ func (s *RescueService) StartOneClickRescue(authKey, pubKey, portalOverride stri
 				Logger:            tsLogger,
 			})
 			if err != nil {
-				s.addLog(fmt.Sprintf("No se pudo abrir túnel remoto: %v", err), "warn")
+				s.addLog(fmt.Sprintf("Túnel tsnet opcional omitido: %v", err), "warn")
 			} else {
 				s.mu.Lock()
 				s.activeSess = sess
-				s.status.State = "connected"
-				s.status.Progress = 100
 				s.status.TailIP = sess.TailIP()
-				s.status.Message = fmt.Sprintf("Canal cifrado activo (%s). Tu especialista ya puede asistirte.", sess.TailIP())
 				s.mu.Unlock()
-				s.addLog(fmt.Sprintf("Túnel cifrado activo en %s. Pulsa el botón rojo cuando quieras cortar.", sess.TailIP()), "ok")
-				<-ctx.Done()
-				return
+				s.addLog(fmt.Sprintf("Túnel SSH adicional activo en %s.", sess.TailIP()), "ok")
 			}
+		}
+
+		if portal != "" {
+			<-ctx.Done()
+			return
 		}
 
 		s.mu.Lock()
 		if s.status.State != "closed" {
 			s.status.State = "done"
 			s.status.Progress = 100
-			s.status.Message = "Diagnóstico completado y sincronizado. Puedes revisar tu caso o cerrar Cero Huella."
+			s.status.Message = "Diagnóstico completado. Reporte guardado en el Escritorio."
 		}
 		s.mu.Unlock()
 	}()
@@ -243,6 +281,7 @@ func (s *RescueService) ZeroTraceShutdown() RescueStatus {
 
 	s.mu.Lock()
 	s.status.State = "closed"
+	s.status.BridgeConnected = false
 	s.status.Progress = 100
 	s.status.TailIP = ""
 	s.status.ZeroHash = cert.ZeroTraceHash

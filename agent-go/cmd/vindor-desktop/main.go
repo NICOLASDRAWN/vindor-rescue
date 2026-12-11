@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -79,6 +80,18 @@ func main() {
 		writeJSON(w, http.StatusOK, svc.StartOneClickRescue(req.AuthKey, req.PubKey, req.PortalURL))
 	})
 
+	mux.HandleFunc("/local/screen-toggle", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-Vindor-Local-Token") != csrfToken {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var req struct {
+			Enabled bool `json:"enabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		writeJSON(w, http.StatusOK, svc.SetScreenEnabled(req.Enabled))
+	})
+
 	mux.HandleFunc("/local/zerotrace", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("X-Vindor-Local-Token") != csrfToken {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -123,6 +136,13 @@ func main() {
 func defaultPortal() string {
 	if v := os.Getenv("VINDOR_PORTAL_URL"); v != "" {
 		return v
+	}
+	if exe, err := os.Executable(); err == nil {
+		if raw, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "vindor-portal.txt")); err == nil {
+			if s := strings.TrimSpace(string(raw)); len(s) > 8 {
+				return s
+			}
+		}
 	}
 	return "http://localhost:3010"
 }
