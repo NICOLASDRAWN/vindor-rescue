@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VINDOR RESCUE — Soporte Express</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap');
+    :root {
+      --paper: #f6f5f0;
+      --white: #ffffff;
+      --ink: #0a0a0c;
+      --muted: #52525b;
+      --line: #d6d4cb;
+      --charcoal: #0e0e12;
+      --accent: #ff5500;
+      --lime: #ccff00;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      padding: 18px;
+      min-height: 100vh;
+    }
+    .app { max-width: 450px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .top {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--line); padding-bottom: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.04em; font-size: 16px; }
+    .sq { width: 10px; height: 10px; background: var(--accent); display: inline-block; }
+    .pill {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; padding: 4px 8px; border: 1px solid var(--ink);
+      background: var(--white); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 7px; height: 7px; background: #15803d; display: inline-block; }
+    .dot.run { background: var(--accent); }
+    .dot.closed { background: var(--muted); }
+
+    .card {
+      background: var(--white); border: 1px solid var(--ink); padding: 18px;
+      box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-dark {
+      background: var(--charcoal); color: var(--paper); border: 1px solid var(--ink);
+      padding: 16px; box-shadow: 4px 4px 0 var(--accent); display: flex; flex-direction: column; gap: 10px;
+    }
+    .kicker { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+    .code-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .code-big { font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    .btn-mini {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; padding: 6px 10px; border: 1px solid var(--ink);
+      background: var(--paper); cursor: pointer;
+    }
+    .btn-mini:hover { background: var(--ink); color: var(--paper); }
+
+    .bar-bg { height: 7px; background: var(--paper); border: 1px solid var(--line); }
+    .bar-fill { height: 100%; background: var(--accent); width: 10%; transition: width 0.35s ease; }
+    .msg { font-size: 13px; color: #27272a; line-height: 1.45; }
+
+    .btn {
+      width: 100%; padding: 14px 16px; font-family: 'JetBrains Mono', monospace;
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      border: 1px solid var(--ink); cursor: pointer; display: inline-flex;
+      align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn:disabled { opacity: 0.65; cursor: wait; }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+    .btn-primary:hover:not(:disabled) { background: #e04b00; }
+    .btn-danger { background: var(--charcoal); color: #fca5a5; border-color: var(--danger); }
+    .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+
+    details { border-top: 1px solid var(--line); padding-top: 10px; }
+    summary { font-family: 'JetBrains Mono', monospace; font-size: 11px; cursor: pointer; color: var(--muted); }
+    .adv { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .adv input {
+      width: 100%; padding: 8px; border: 1px solid var(--line); background: var(--paper);
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    }
+
+    .logs { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 145px; overflow-y: auto; }
+    .log-item {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.4;
+      border-left: 2px solid #343440; padding-left: 8px; color: #d4d4d8;
+    }
+    .log-item.ok { border-left-color: var(--lime); color: #f4f4f0; }
+    .log-item.warn { border-left-color: var(--accent); }
+    .cert {
+      background: #16161c; border: 1px solid var(--lime); padding: 10px;
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; word-break: break-all;
+      color: var(--lime); display: none;
+    }
+    .cert.show { display: block; }
+    .footer-note { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="brand"><span class="sq"></span>VINDOR RESCUE</div>
+      <div class="pill"><span id="dot" class="dot"></span><span id="stateLabel">LISTO</span></div>
+    </header>
+
+    <section class="card">
+      <div class="kicker">TU CÓDIGO DE SOPORTE DE SESIÓN</div>
+      <div class="code-row">
+        <div id="caseCode" class="code-big">VR-2026-...</div>
+        <button id="copyBtn" class="btn-mini" type="button">COPIAR</button>
+      </div>
+      <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+      <p id="statusMsg" class="msg">Conectando con tu portal local...</p>
+
+      <button id="startBtn" class="btn btn-primary" type="button">
+        SOLICITAR AYUDA Y DIAGNOSTICAR AHORA
+      </button>
+
+      <details>
+        <summary>▸ Opciones avanzadas: Túnel remoto cifrado (tsnet)</summary>
+        <div class="adv">
+          <input id="portalInput" type="text" placeholder="URL Portal (ej. http://localhost:3010)" />
+          <input id="authKeyInput" type="password" placeholder="Tailscale AuthKey efímera (opcional)" />
+          <input id="pubKeyInput" type="text" placeholder="Llave pública SSH operador (opcional)" />
+        </div>
+      </details>
+    </section>
+
+    <section class="card-dark">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="kicker" style="color:#ccff00;">REGISTRO TRANSPARENTE EN VIVO</span>
+        <span id="portalLinkWrap"></span>
+      </div>
+      <ul id="logList" class="logs"></ul>
+      <div id="certBox" class="cert"></div>
+      <button id="closeBtn" class="btn btn-danger" type="button">
+        DESCONECTAR Y BORRAR HUELLA (SHA-256)
+      </button>
+    </section>
+
+    <p class="footer-note">0 servicios instalados · Solo ejecuta con tu clic · Cierre Cero Huella</p>
+  </main>
+
+  <script>
+    let token = "";
+    let current = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function render(st) {
+      current = st;
+      $("caseCode").textContent = st.caseId || "VR-2026-LOCAL";
+      $("barFill").style.width = `${Math.max(8, st.progress || 0)}%`;
+      $("statusMsg").textContent = st.message || "";
+      if (st.portalUrl && !$("portalInput").value) $("portalInput").value = st.portalUrl;
+
+      const dot = $("dot");
+      dot.className = "dot";
+      if (st.state === "running") { $("stateLabel").textContent = "ANALIZANDO"; dot.classList.add("run"); }
+      else if (st.state === "connected") { $("stateLabel").textContent = "CIFRADO ACTIVO"; }
+      else if (st.state === "done") { $("stateLabel").textContent = "COMPLETADO"; }
+      else if (st.state === "closed") { $("stateLabel").textContent = "CERO HUELLA"; dot.classList.add("closed"); }
+      else { $("stateLabel").textContent = "LISTO"; }
+
+      $("startBtn").disabled = st.state === "running" || st.state === "connected" || st.state === "closed";
+      if (st.state === "running") $("startBtn").textContent = "EJECUTANDO TRIAJE PARALELO...";
+      else if (st.state === "connected") $("startBtn").textContent = "TÚNEL CIFRADO ACTIVO";
+      else if (st.state === "done") $("startBtn").textContent = "✓ DIAGNÓSTICO SINCRONIZADO";
+      else if (st.state === "closed") $("startBtn").textContent = "SESIÓN FINALIZADA Y LIMPIA";
+
+      if (st.portalUrl && st.caseId) {
+        $("portalLinkWrap").innerHTML = `<a href="${st.portalUrl}/caso/${st.caseId}" target="_blank" style="font-family:JetBrains Mono,monospace;font-size:10px;color:#ff5500;text-decoration:none;">VER CASO ↗</a>`;
+      }
+
+      $("logList").innerHTML = (st.logs || []).map((l) =>
+        `<li class="log-item ${l.kind}">[${l.time}] ${l.message.replace(/</g, "&lt;")}</li>`
+      ).join("");
+
+      if (st.zeroHash) {
+        $("certBox").classList.add("show");
+        $("certBox").textContent = `CERTIFICADO CERO HUELLA SHA-256:\n${st.zeroHash}\nArchivos efímeros borrados: ${st.removedFiles}`;
+      }
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("/local/status");
+        if (res.ok) render(await res.json());
+      } catch {}
+    }
+
+    $("copyBtn").addEventListener("click", async () => {
+      if (!current?.caseId) return;
+      await navigator.clipboard.writeText(current.caseId).catch(() => {});
+      $("copyBtn").textContent = "COPIADO ✓";
+      setTimeout(() => ($("copyBtn").textContent = "COPIAR"), 1800);
+    });
+
+    $("startBtn").addEventListener("click", async () => {
+      $("startBtn").disabled = true;
+      const res = await fetch("/local/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Vindor-Local-Token": token },
+        body: JSON.stringify({
+          portalUrl: $("portalInput").value,
+          authKey: $("authKeyInput").value,
+          pubKey: $("pubKeyInput").value,
+        }),
+      });
+      if (res.ok) render(await res.json());
+    });
+
+    $("closeBtn").addEventListener("click", async () => {
+      const res = await fetch("/local/zerotrace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Vindor-Local-Token": token },
+      });
+      if (res.ok) render(await res.json());
+    });
+
+    (async () => {
+      const boot = await fetch("/local/bootstrap").then((r) => r.json());
+      token = boot.token;
+      render(boot.status);
+      setInterval(poll, 1200);
+    })();
+  </script>
+</body>
+</html>

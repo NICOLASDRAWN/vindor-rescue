@@ -51,11 +51,11 @@ export function CaseActionsBar({ caseId }: { caseId: string }) {
     <div className="flex flex-wrap gap-3 no-print">
       <a
         href="/api/agent/download"
-        download="vindor-agent.exe"
+        download="VindorRescue.exe"
         className="px-4 py-2.5 bg-[#ff5500] text-white border border-[#0a0a0c] font-mono text-xs font-bold uppercase tracking-[0.06em] inline-flex items-center gap-2 hover:bg-[#e04b00] transition-colors"
       >
         <Cpu className="w-4 h-4" />
-        DESCARGAR AGENTE EFÍMERO (.EXE)
+        DESCARGAR APP ESCRITORIO (.EXE)
       </a>
       <button
         type="button"
